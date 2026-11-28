@@ -2,9 +2,48 @@ import asyncio
 import sys
 import pygame
 import random
+import json
+import importlib
 from pathlib import Path
 
 WEB = sys.platform == "emscripten"
+
+HIGH_SCORE_KEY = "high_score"
+HIGH_SCORE_FILE = Path(__file__).resolve().parent / "high_score"
+
+def load_high_score():
+    try:
+        if WEB:
+            browser_js = importlib.import_module("js")
+            saved = browser_js.localStorage.getItem(HIGH_SCORE_KEY)
+            return int(saved) if saved is not None else 0
+        if HIGH_SCORE_FILE.exists():
+            return int(json.loads(HIGH_SCORE_FILE.read_text()).get("high_score", 0))
+    except Exception:
+        pass
+    return 0
+
+def save_high_score(value):
+    try:
+        if WEB:
+            browser_js = importlib.import_module("js")
+            browser_js.localStorage.setItem(HIGH_SCORE_KEY, str(value))
+        else:
+            HIGH_SCORE_FILE.write_text(json.dumps({"high_score": value}))
+    except Exception as error:
+        print("Could not save high score:", error)
+
+
+def check_high_score():
+    global new_high_score
+
+    # Compare against the saved record, but don't save until game over.
+    if score > high_score and not new_high_score:
+        new_high_score = True
+        add_notification("NEW HIGHSCORE!", duration=4.0, rainbow=True)
+
+high_score = load_high_score()
+new_high_score = False
 
 TILE = 16
 SPACING = 1
@@ -54,10 +93,12 @@ AUDIO_DIR = ASSET_DIR / "audio"
 pickup_sound = pygame.mixer.Sound(str(AUDIO_DIR / "PackageCollected.ogg"))
 deliver_sound = pygame.mixer.Sound(str(AUDIO_DIR / "PackageDelivered.ogg"))
 car_sound = pygame.mixer.Sound(str(AUDIO_DIR / "HitCar.ogg"))
+bounce_sound = pygame.mixer.Sound(str(AUDIO_DIR / "Bounce.ogg"))
 
 pickup_sound.set_volume(1.0)
 deliver_sound.set_volume(1.0)
 car_sound.set_volume(1.0)
+bounce_sound.set_volume(0.45)
 
 pygame.mixer.music.load(str(AUDIO_DIR / "Music.ogg"))
 pygame.mixer.music.set_volume(0.5)
@@ -238,6 +279,7 @@ ACCEL = 1500
 MAX_SPEED = 460
 DRAG = 1.0
 BOUNCE = 0.9
+BOUNCE_SOUND_MIN_SPEED = 220
 
 ball_image = pygame.image.load(str(ASSET_DIR / "images" / "ball.png")).convert_alpha()
 ball_image = pygame.transform.scale(ball_image, (BALL_RADIUS * 2 + 4, BALL_RADIUS * 2 + 4))
@@ -260,6 +302,7 @@ def ball_rect():
 
 def move_ball(dt):
     global ball_x, ball_y, ball_vx, ball_vy
+    wall_hit = False
 
     keys = pygame.key.get_pressed()
     right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
@@ -288,7 +331,10 @@ def move_ball(dt):
                 ball_x = wall.left - BALL_RADIUS
             else:
                 ball_x = wall.right + BALL_RADIUS
+            impact_speed = abs(ball_vx)
             ball_vx = -ball_vx * BOUNCE
+            if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+                wall_hit = True
 
     ball_y += ball_vy * dt
     for wall in walls:
@@ -297,20 +343,38 @@ def move_ball(dt):
                 ball_y = wall.top - BALL_RADIUS
             else:
                 ball_y = wall.bottom + BALL_RADIUS
+            impact_speed = abs(ball_vy)
             ball_vy = -ball_vy * BOUNCE
+            if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+                wall_hit = True
 
     if ball_x < BALL_RADIUS:
         ball_x = BALL_RADIUS
+        impact_speed = abs(ball_vx)
         ball_vx = abs(ball_vx) * BOUNCE
+        if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+            wall_hit = True
     if ball_x > WIDTH - BALL_RADIUS:
         ball_x = WIDTH - BALL_RADIUS
+        impact_speed = abs(ball_vx)
         ball_vx = -abs(ball_vx) * BOUNCE
+        if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+            wall_hit = True
     if ball_y < BALL_RADIUS:
         ball_y = BALL_RADIUS
+        impact_speed = abs(ball_vy)
         ball_vy = abs(ball_vy) * BOUNCE
+        if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+            wall_hit = True
     if ball_y > HEIGHT - BALL_RADIUS:
         ball_y = HEIGHT - BALL_RADIUS
+        impact_speed = abs(ball_vy)
         ball_vy = -abs(ball_vy) * BOUNCE
+        if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
+            wall_hit = True
+
+    if wall_hit:
+        bounce_sound.play()
 
 
 def draw_ball():
@@ -396,10 +460,11 @@ def spawn_delivery_particles(x, y, colors=None, count=18, speed_range=(80, 250),
             "color": random.choice(colors)
         })
 
-def add_notification(text):
+def add_notification(text, duration=NOTIFICATION_DURATION, rainbow=False):
     notifications.append({
         "text": text,
-        "timer": NOTIFICATION_DURATION
+        "timer": duration,
+        "rainbow": rainbow
     })
 
 def draw_particles():
@@ -446,6 +511,7 @@ def update_people():
             streak_bonus = min((delivery_streak - 1) * 25, 100)
             delivery_reward = 100 + streak_bonus
             score += delivery_reward
+            check_high_score()
             spawn_delivery_particles(
                 receiver.centerx,
                 receiver.centery,
@@ -611,6 +677,7 @@ def update_cars(dt):
 
             if car["near_miss_timer"] >= NEAR_MISS_DURATION:
                 score += 25
+                check_high_score()
                 car["near_miss_awarded"] = True
                 add_notification("NEAR MISS! GET 25")
         else:
@@ -650,16 +717,22 @@ def draw_hud():
     text = hud_font.render(f"TIME  {seconds:.0f}", True, color)
     screen.blit(text, text.get_rect(midright=(panel.right - 18, panel.centery)))
 
-    # Popups stack
+    # Temporary rainbow notifications appear above the streak.
     popup_y = panel.bottom + 35
+    for notification in notifications:
+        if notification.get("rainbow", False):
+            draw_rainbow_message(notification["text"], (WIDTH // 2, popup_y))
+            popup_y += 42
 
     if delivery_streak > 0:
         draw_text(f"STREAK! {delivery_streak}", hud_font, (WIDTH // 2, popup_y))
         popup_y += 42
 
+    # Regular notifications appear below the streak.
     for notification in notifications:
-        draw_text(notification["text"], hud_font, (WIDTH // 2, popup_y))
-        popup_y += 42
+        if not notification.get("rainbow", False):
+            draw_text(notification["text"], hud_font, (WIDTH // 2, popup_y))
+            popup_y += 42
 
 
 def draw_text(text, font, center):
@@ -670,10 +743,23 @@ def draw_text(text, font, center):
     screen.blit(image, rect)
 
 
+def draw_rainbow_message(text, center):
+    hue = (pygame.time.get_ticks() * 0.08) % 360
+    color = pygame.Color(0)
+    color.hsva = (hue, 100, 100, 100)
+    image = hud_font.render(text, True, color)
+    rect = image.get_rect(center=center)
+    shadow = hud_font.render(text, True, (20, 20, 30))
+    screen.blit(shadow, (rect.x + 3, rect.y + 3))
+    screen.blit(image, rect)
+
 def draw_game_over():
     shade = pygame.Surface((WIDTH, HEIGHT))
     shade.set_alpha(170)
     screen.blit(shade, (0, 0))
+
+    if new_high_score:
+        draw_rainbow_message("NEW HIGHSCORE!", (WIDTH // 2, HEIGHT // 2 - 145))
 
     draw_text("TIMES UP", big_font, (WIDTH // 2, HEIGHT // 2 - 90))
     draw_text(f"FINAL SCORE  {score}", hud_font, (WIDTH // 2, HEIGHT // 2))
@@ -684,13 +770,12 @@ def draw_game_over():
     pygame.draw.rect(screen, color, PLAY_AGAIN_BUTTON, border_radius=12)
     pygame.draw.rect(screen, (40, 20, 10), PLAY_AGAIN_BUTTON, 4, border_radius=12)
     draw_text("PLAY AGAIN", button_font, PLAY_AGAIN_BUTTON.center)
-    draw_text("or press R", hud_font, (WIDTH // 2, PLAY_AGAIN_BUTTON.bottom + 35))
 
 
 def reset_game():
     global ball_x, ball_y, ball_vx, ball_vy
     global sender, sender_look, receiver, has_package, deliveries
-    global score, delivery_streak
+    global score, delivery_streak, new_high_score
     global time_left, game_over, cars, car_timers, boost_timer, hit_cooldown, boost_trail_timer
     ball_x = START_X
     ball_y = START_Y
@@ -703,6 +788,7 @@ def reset_game():
     deliveries = 0
     score = 0
     delivery_streak = 0
+    new_high_score = False
     notifications.clear()
     time_left = ROUND_TIME
     game_over = False
@@ -720,8 +806,8 @@ def draw_start_screen():
     screen.blit(shade, (0, 0))
 
     draw_text("DELIVERY BALL", big_font, (WIDTH // 2, HEIGHT // 2 - 120))
-    draw_text("DELIVER PACKAGES IN 60 SECONDS", hud_font, (WIDTH // 2, HEIGHT // 2 - 30))
-    draw_text("WASD OR ARROWS TO MOVE", hud_font, (WIDTH // 2, HEIGHT // 2 + 15))
+    draw_text("60 SECONDS TO DELIVER PACKAGES", hud_font, (WIDTH // 2, HEIGHT // 2 - 30))
+    draw_text("WASD OR ARROW KEYSTO MOVE", hud_font, (WIDTH // 2, HEIGHT // 2 + 15))
 
     mouse_over = PLAY_AGAIN_BUTTON.collidepoint(pygame.mouse.get_pos())
     color = (255, 170, 60) if mouse_over else (230, 120, 40)
@@ -758,7 +844,7 @@ def draw_debug():
 
 
 async def main():
-    global show_debug, started, game_over, time_left, shake_timer, boost_trail_timer
+    global show_debug, started, game_over, time_left, shake_timer, boost_trail_timer, high_score, new_high_score
 
     running = True
     while running:
@@ -778,8 +864,6 @@ async def main():
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
                     started = True
             if game_over:
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                    reset_game()
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if PLAY_AGAIN_BUTTON.collidepoint(event.pos):
                         reset_game()
@@ -788,7 +872,6 @@ async def main():
             move_ball(dt)
             update_people()
             update_cars(dt)
-
             if boost_timer > 0:
                 boost_trail_timer -= dt
 
@@ -810,6 +893,11 @@ async def main():
 
             if time_left <= 0:
                 time_left = 0
+                if score > high_score:
+                    high_score = score
+                    save_high_score(high_score)
+                else:
+                    new_high_score = False
                 game_over = True
 
         screen.blit(city_surface, (0, 0))
