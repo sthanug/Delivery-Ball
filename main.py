@@ -303,6 +303,7 @@ def ball_rect():
 def move_ball(dt):
     global ball_x, ball_y, ball_vx, ball_vy
     wall_hit = False
+    wall_hit_speed = 0
 
     keys = pygame.key.get_pressed()
     right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
@@ -335,6 +336,7 @@ def move_ball(dt):
             ball_vx = -ball_vx * BOUNCE
             if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
                 wall_hit = True
+                wall_hit_speed = max(wall_hit_speed, impact_speed)
 
     ball_y += ball_vy * dt
     for wall in walls:
@@ -347,6 +349,7 @@ def move_ball(dt):
             ball_vy = -ball_vy * BOUNCE
             if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
                 wall_hit = True
+                wall_hit_speed = max(wall_hit_speed, impact_speed)
 
     if ball_x < BALL_RADIUS:
         ball_x = BALL_RADIUS
@@ -354,26 +357,34 @@ def move_ball(dt):
         ball_vx = abs(ball_vx) * BOUNCE
         if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
             wall_hit = True
+            wall_hit_speed = max(wall_hit_speed, impact_speed)
     if ball_x > WIDTH - BALL_RADIUS:
         ball_x = WIDTH - BALL_RADIUS
         impact_speed = abs(ball_vx)
         ball_vx = -abs(ball_vx) * BOUNCE
         if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
             wall_hit = True
+            wall_hit_speed = max(wall_hit_speed, impact_speed)
     if ball_y < BALL_RADIUS:
         ball_y = BALL_RADIUS
         impact_speed = abs(ball_vy)
         ball_vy = abs(ball_vy) * BOUNCE
         if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
             wall_hit = True
+            wall_hit_speed = max(wall_hit_speed, impact_speed)
     if ball_y > HEIGHT - BALL_RADIUS:
         ball_y = HEIGHT - BALL_RADIUS
         impact_speed = abs(ball_vy)
         ball_vy = -abs(ball_vy) * BOUNCE
         if impact_speed >= BOUNCE_SOUND_MIN_SPEED:
             wall_hit = True
+            wall_hit_speed = max(wall_hit_speed, impact_speed)
 
     if wall_hit:
+        volume = min(1.0, wall_hit_speed / MAX_SPEED)
+        volume = max(0.15, volume)
+
+        bounce_sound.set_volume(0.45 * volume)
         bounce_sound.play()
 
 
