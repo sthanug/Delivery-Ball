@@ -526,7 +526,7 @@ def build_city():
 city_surface, walls, person_spots = build_city()
 
 BALL_RADIUS = 12
-ACCEL = 2000
+ACCEL = 1500
 MAX_SPEED = 500
 DRAG = 0.5
 BOUNCE = 2
