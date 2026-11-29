@@ -38,17 +38,17 @@ def save_high_score(value):
 
 def update_milestones():
     global ball_milestone_unlocked, background_milestone_unlocked
-    global shake_timer
+    global shake_timer, score_rgb_timer
 
     if score >= BALL_MILESTONE and not ball_milestone_unlocked:
         ball_milestone_unlocked = True
         shake_timer = 0.15
-        add_notification("BALL RGB UNLOCKED!", rainbow=True)
+        score_rgb_timer = SCORE_RGB_DURATION
 
     if score >= BACKGROUND_MILESTONE and not background_milestone_unlocked:
         background_milestone_unlocked = True
         shake_timer = 0.2
-        add_notification("CITY RGB UNLOCKED!", rainbow=True)
+        score_rgb_timer = SCORE_RGB_DURATION
 
 
 def check_high_score():
@@ -112,17 +112,23 @@ AUDIO_DIR = ASSET_DIR / "audio"
 
 pickup_sound = pygame.mixer.Sound(str(AUDIO_DIR / "PackageCollected.ogg"))
 deliver_sound = pygame.mixer.Sound(str(AUDIO_DIR / "PackageDelivered.ogg"))
-car_sound = pygame.mixer.Sound(str(AUDIO_DIR / "HitCar.ogg"))
+hit_sound = pygame.mixer.Sound(str(AUDIO_DIR / "Hit.ogg"))
 bounce_sound = pygame.mixer.Sound(str(AUDIO_DIR / "Bounce.ogg"))
+game_over_sound = pygame.mixer.Sound(str(AUDIO_DIR / "GameOver.ogg"))
 
 pickup_sound.set_volume(1.0)
 deliver_sound.set_volume(1.0)
-car_sound.set_volume(1.0)
+hit_sound.set_volume(1.0)
 bounce_sound.set_volume(0.45)
 
 pygame.mixer.music.load(str(AUDIO_DIR / "Music.ogg"))
-pygame.mixer.music.set_volume(0.5)
+pygame.mixer.music.set_volume(0.15)
+city_music = pygame.mixer.Sound(str(AUDIO_DIR / "City.ogg"))
+pygame.mixer.set_reserved(1)
+city_music_channel = pygame.mixer.Channel(0)
+city_music_channel.set_volume(1.0)
 pygame.mixer.music.play(-1)
+city_music_channel.play(city_music, loops=-1)
 
 FONT_FILE = ASSET_DIR / "fonts" / "ARCADECLASSIC.TTF"
 FONT_PATH = str(FONT_FILE) if FONT_FILE.exists() else None
@@ -133,6 +139,9 @@ if FONT_PATH is None:
 hud_font = pygame.font.Font(FONT_PATH, 40)
 big_font = pygame.font.Font(FONT_PATH, 96)
 button_font = pygame.font.Font(FONT_PATH, 44)
+end_title_font = pygame.font.Font(FONT_PATH, 84)
+end_detail_font = pygame.font.Font(FONT_PATH, 36)
+end_button_font = pygame.font.Font(FONT_PATH, 40)
 
 
 ROAD_COLOR = (62, 70, 92)
@@ -250,6 +259,13 @@ SINGLE_PROPS = {
 
 CAR_ROADS = [(4, 1), (11, -1)]
 CAR_DESIGNS = [((110, 111), (122, 123)), ((112, 113), (124, 125))]
+ROAD_TOP_ROWS = (4, 11)
+CROSSWALK_COLUMN_GROUPS = ((5, 6), (13, 14))
+CROSSWALK_COLUMNS = tuple(
+    column
+    for group in CROSSWALK_COLUMN_GROUPS
+    for column in group
+)
 
 
 class CityMapBuilder:
@@ -417,30 +433,29 @@ def build_city():
     builder.fill_sidewalks()
 
     # Main roads with crosswalks
-    builder.place_horizontal_road(4, crosswalk_cols=(5, 14))
-    builder.place_horizontal_road(11, crosswalk_cols=(5, 14))
+    for road_top in ROAD_TOP_ROWS:
+        builder.place_horizontal_road(
+            road_top,
+            crosswalk_cols=CROSSWALK_COLUMNS,
+        )
 
     # --- Top block ---
     builder.place_building(
-        gx=0, gy=0, w=5, roof_rows=1,
+        gx=0, gy=0, w=4, roof_rows=1,
         roof_style="brown", wall_style="red",
-        windows_1=(1, 3), doubles_2=(1,),
+        windows_1=(1,), doubles_2=(1,),
     )
 
     builder.place_building(
-        gx=7, gy=0, w=6, roof_rows=1,
+        gx=6, gy=0, w=7, roof_rows=1,
         roof_style="blue", wall_style="brown",
-        windows_1=(1, 4), doors_1=(1,), doubles_2=(2,),
+        windows_1=(1, 4), doubles_2=(3,),
     )
 
     builder.place_building(
-        gx=15, gy=0, w=4, roof_rows=1,
+        gx=15, gy=0, w=5, roof_rows=1,
         roof_style="brown", wall_style="red",
-        windows_1=(1,), doors_1=(2,),
-    )
-    builder.place_building(
-        gx=19, gy=0, w=1, roof_rows=1,
-        roof_style="blue", wall_style="brown",
+        windows_1=(1, 3), doors_1=(2,),
     )
 
     builder.place_prop(0, 3, "sign_stop")
@@ -452,27 +467,22 @@ def build_city():
         roof_style="blue", wall_style="brown",
         windows_1=(1, 3), doubles_2=(1,), doors_1=(3,),
     )
-    builder.place_tall_prop(6, 9, "lamp")
-
     builder.place_building(
-        gx=7, gy=6, w=4, roof_rows=2,
+        gx=7, gy=6, w=3, roof_rows=2,
         roof_style="brown", wall_style="red",
-        windows_1=(1, 2), doubles_2=(1,),
+        windows_1=(1,), doors_1=(1,),
     )
 
-    # Bus stop and bench
+    # Keep a clear row between the shelter and bench.
     builder.place_prefab(11, 6, "bus_shelter", solid=True, shrink=8)
-    builder.place_prefab(11, 8, "wood_bench_2", solid=True, shrink=10)
-    builder.place_prop(12, 9, "planter_empty")
+    builder.place_prefab(11, 9, "wood_bench_2", solid=True, shrink=10)
+    builder.place_tall_prop(10, 10, "lamp")
+    builder.place_tall_prop(15, 8, "tree_green")
+    builder.place_prefab(15, 9, "bush_planter_2", solid=True, shrink=6)
 
-    builder.place_prop(15, 6, "shrub_yellow")
     builder.place_building(
-        gx=15, gy=7, w=1, roof_rows=1,
-        roof_style="brown", wall_style="red",
-    )
-    builder.place_building(
-        gx=16, gy=6, w=4, roof_rows=2,
-        roof_style="brown", wall_style="red",
+        gx=17, gy=6, w=3, roof_rows=2,
+        roof_style="brown", wall_style="brown",
         windows_1=(1,), doors_1=(1,),
     )
 
@@ -490,13 +500,7 @@ def build_city():
     )
 
     builder.place_tall_prop(4, 14, "tree_green")
-    builder.place_prefab(5, 14, "chain_fence_3", solid=True, shrink=6)
-    builder.place_tall_prop(8, 14, "utility_pole")
-    builder.place_prop(9, 13, "wire", solid=False, overhead=True)
-    builder.place_prop(9, 14, "trash_bag")
-    builder.place_tall_prop(10, 14, "utility_pole")
-    builder.place_prefab(11, 14, "bush_planter_3", solid=True, shrink=6)
-    builder.place_tall_prop(14, 14, "lamp")
+    builder.place_prefab(7, 13, "chain_fence_3", solid=True, shrink=6)
     builder.place_tall_prop(15, 14, "tree_yellow")
 
     builder.place_building(
@@ -510,9 +514,8 @@ def build_city():
 
     # Spots where people can spawn for pickups and deliveries
     delivery_coords = [
-        (2, 3), (5, 2), (8, 3), (14, 3), (17, 3),
-        (3, 10), (6, 7), (8, 10), (11, 9), (13, 7), (17, 10),
-        (5, 13), (9, 13), (13, 13),
+        (2, 3), (9, 3), (17, 3),
+        (3, 10), (8, 10), (18, 10),
     ]
     for gx, gy in delivery_coords:
         builder.add_person_spot(gx, gy)
@@ -523,13 +526,17 @@ def build_city():
 city_surface, walls, person_spots = build_city()
 
 BALL_RADIUS = 12
-ACCEL = 1500
-MAX_SPEED = 460
-DRAG = 1.0
-BOUNCE = 0.9
-BOUNCE_SOUND_MIN_SPEED = 220
+ACCEL = 2000
+MAX_SPEED = 500
+DRAG = 0.5
+BOUNCE = 2
+BOUNCE_SOUND_MIN_SPEED = 300
+bounce_sound_pending = False
+bounce_sound_volume = 0
+player_collision_this_frame = False
 BALL_MILESTONE = 1000
 BACKGROUND_MILESTONE = 2000
+SCORE_RGB_DURATION = 3.0
 
 ball_milestone_unlocked = False
 background_milestone_unlocked = False
@@ -559,6 +566,8 @@ def ball_rect():
 
 def move_ball(dt):
     global ball_x, ball_y, ball_vx, ball_vy
+    global bounce_sound_pending, bounce_sound_volume
+    bounce_sound_pending = False
     wall_hit = False
     wall_hit_speed = 0
 
@@ -640,9 +649,17 @@ def move_ball(dt):
     if wall_hit:
         volume = min(1.0, wall_hit_speed / MAX_SPEED)
         volume = max(0.15, volume)
+        bounce_sound_volume = 0.45 * volume
+        bounce_sound_pending = True
 
-        bounce_sound.set_volume(0.45 * volume)
+
+def play_pending_bounce_sound():
+    global bounce_sound_pending
+
+    if bounce_sound_pending and not player_collision_this_frame:
+        bounce_sound.set_volume(bounce_sound_volume)
         bounce_sound.play()
+    bounce_sound_pending = False
 
 
 def draw_ball():
@@ -661,13 +678,454 @@ def draw_ball():
 
 
 PERSON_TILES = [108, 120, 121]
+PERSON_OUTLINES = {
+    tile_id: pygame.mask.from_surface(tiles[tile_id]).outline()
+    for tile_id in PERSON_TILES
+}
+CHARACTER_BLINK_INTERVAL = 300
+
+
+def draw_character(tile_id, rect):
+    screen.blit(get_character_image(tile_id), rect)
+
+    blink_phase = pygame.time.get_ticks() % (CHARACTER_BLINK_INTERVAL * 2)
+    if blink_phase >= CHARACTER_BLINK_INTERVAL:
+        return
+
+    outline = [
+        (rect.x + x, rect.y + y)
+        for x, y in PERSON_OUTLINES[tile_id]
+    ]
+    if len(outline) > 1:
+        pygame.draw.lines(screen, (255, 245, 120), True, outline, 4)
+
+
+PEDESTRIAN_COUNT = 1
+PEDESTRIAN_HOMES = [
+    {"door": (2, 3)},
+    {"door": (9, 3)},
+    {"door": (17, 3)},
+    {"door": (3, 10)},
+    {"door": (8, 10)},
+    {"door": (18, 10)},
+]
+PEDESTRIAN_SPEED = 38
+PEDESTRIAN_HOME_PAUSE = 1.0
+PEDESTRIAN_CROSSING_PAUSE = 1.0
+PEDESTRIAN_COLLISION_SIZE = (24, 30)
+ROAD_CELLS = frozenset(
+    (gx, road_top + offset)
+    for road_top in ROAD_TOP_ROWS
+    for offset in range(2)
+    for gx in range(GRID_COLS)
+)
+CROSSWALK_CELL_IDS = {
+    (gx, gy): (road_top, group[0])
+    for road_top in ROAD_TOP_ROWS
+    for group in CROSSWALK_COLUMN_GROUPS
+    for gx in group
+    for gy in (road_top, road_top + 1)
+}
+CROSSWALK_CELLS = frozenset(CROSSWALK_CELL_IDS)
+CROSSWALK_RECTS = {
+    (road_top, group[0]): pygame.Rect(
+        group[0] * BIG,
+        road_top * BIG,
+        len(group) * BIG,
+        2 * BIG,
+    )
+    for road_top in ROAD_TOP_ROWS
+    for group in CROSSWALK_COLUMN_GROUPS
+}
+
+
+def available_pedestrian_homes(excluded_doors=()):
+    excluded = set(excluded_doors)
+    if "sender" in globals() and sender:
+        excluded.add((sender.x // BIG, sender.y // BIG))
+    if "has_package" in globals() and has_package and receiver:
+        excluded.add((receiver.x // BIG, receiver.y // BIG))
+    return [
+        home for home in PEDESTRIAN_HOMES
+        if home["door"] not in excluded
+    ]
+
+
+def pedestrian_rect(pedestrian):
+    width, height = PEDESTRIAN_COLLISION_SIZE
+    return pygame.Rect(
+        int(pedestrian["x"] - width / 2),
+        int(pedestrian["y"] - height / 2),
+        width,
+        height,
+    )
+
+
+def build_pedestrian_graph():
+    walkable = set()
+    for gy in range(GRID_ROWS):
+        for gx in range(GRID_COLS):
+            cell = (gx, gy)
+            if cell in ROAD_CELLS and cell not in CROSSWALK_CELLS:
+                continue
+
+            bounds = pygame.Rect(0, 0, *PEDESTRIAN_COLLISION_SIZE)
+            bounds.center = ((gx + 0.5) * BIG, (gy + 0.5) * BIG)
+            if not any(bounds.colliderect(wall) for wall in walls):
+                walkable.add(cell)
+
+    return {
+        cell: tuple(
+            neighbor
+            for neighbor in (
+                (cell[0] + 1, cell[1]),
+                (cell[0] - 1, cell[1]),
+                (cell[0], cell[1] + 1),
+                (cell[0], cell[1] - 1),
+            )
+            if neighbor in walkable
+        )
+        for cell in walkable
+    }
+
+
+PEDESTRIAN_GRAPH = build_pedestrian_graph()
+PEDESTRIAN_SIDEWALK_CELLS = frozenset(
+    cell for cell in PEDESTRIAN_GRAPH if cell not in CROSSWALK_CELLS
+)
+
+
+def pedestrian_path_tree(start_cell):
+    previous = {start_cell: None}
+    distance = {start_cell: 0}
+    frontier = [start_cell]
+
+    while frontier:
+        cell = frontier.pop(0)
+        for neighbor in PEDESTRIAN_GRAPH[cell]:
+            if neighbor not in previous:
+                previous[neighbor] = cell
+                distance[neighbor] = distance[cell] + 1
+                frontier.append(neighbor)
+
+    return previous, distance
+
+
+def reconstruct_pedestrian_path(previous, goal_cell):
+    if goal_cell not in previous:
+        return []
+
+    path = []
+    cell = goal_cell
+    while cell is not None:
+        path.append(cell)
+        cell = previous[cell]
+    return list(reversed(path))
+
+
+def pedestrian_cell_center(cell):
+    return pygame.Vector2(
+        (cell[0] + 0.5) * BIG,
+        (cell[1] + 0.5) * BIG,
+    )
+
+
+def set_pedestrian_route(pedestrian, cells, state="walking"):
+    pedestrian["path_cells"] = cells
+    pedestrian["path"] = [
+        pedestrian_cell_center(cell)
+        for cell in cells
+    ]
+    pedestrian["waypoint"] = 1
+    pedestrian["state"] = state
+    pedestrian["crossing_ready"] = False
+    pedestrian.pop("crossing_id", None)
+    pedestrian.pop("crossing_started", None)
+    pedestrian.pop("resume_state", None)
+
+
+def choose_pedestrian_destination(pedestrian, start_cell):
+    previous, distance = pedestrian_path_tree(start_cell)
+    destinations = [
+        cell
+        for cell in PEDESTRIAN_SIDEWALK_CELLS
+        if cell in distance and distance[cell] >= 3
+    ]
+    if not destinations:
+        destinations = [
+            cell
+            for cell in PEDESTRIAN_SIDEWALK_CELLS
+            if cell in distance and cell != start_cell
+        ]
+    if not destinations:
+        raise RuntimeError("Pedestrian has no reachable sidewalk destination")
+
+    destination = random.choice(destinations)
+    set_pedestrian_route(
+        pedestrian,
+        reconstruct_pedestrian_path(previous, destination),
+    )
+
+
+def create_pedestrian(home, tile_id):
+    home_cell = home["door"]
+    home_position = pedestrian_cell_center(home_cell)
+    pedestrian = {
+        "x": home_position.x,
+        "y": home_position.y,
+        "home_door": home_cell,
+        "path": [],
+        "path_cells": [],
+        "waypoint": 0,
+        "speed": PEDESTRIAN_SPEED,
+        "tile": tile_id,
+        "walk_phase": random.random() * 2,
+        "state": "walking",
+    }
+    choose_pedestrian_destination(pedestrian, home_cell)
+    return pedestrian
+
+
+def create_pedestrians():
+    homes = available_pedestrian_homes()
+    if len(homes) < PEDESTRIAN_COUNT:
+        raise RuntimeError("Not enough available pedestrian doorsteps")
+    selected_homes = random.sample(homes, PEDESTRIAN_COUNT)
+    looks = random.sample(PERSON_TILES, PEDESTRIAN_COUNT)
+    return [
+        create_pedestrian(home, tile_id)
+        for home, tile_id in zip(selected_homes, looks)
+    ]
+
+
+def move_pedestrian(pedestrian, dt):
+    if pedestrian["state"] == "home_pause":
+        pedestrian["pause_timer"] = max(pedestrian["pause_timer"] - dt, 0)
+        return pedestrian["pause_timer"] <= 0
+
+    if pedestrian["state"] == "crossing_wait":
+        pedestrian["pause_timer"] = max(pedestrian["pause_timer"] - dt, 0)
+        if pedestrian["pause_timer"] > 0:
+            return False
+        pedestrian["state"] = pedestrian.pop("resume_state")
+        pedestrian["crossing_ready"] = True
+
+    waypoint = pedestrian["waypoint"]
+    current_cell = pedestrian["path_cells"][waypoint - 1]
+    target_cell = pedestrian["path_cells"][waypoint]
+    current_is_crosswalk = (
+        current_cell in CROSSWALK_CELLS
+        if current_cell is not None
+        else False
+    ) or any(
+        rect.collidepoint(pedestrian["x"], pedestrian["y"])
+        for rect in CROSSWALK_RECTS.values()
+    )
+    crossing_id = CROSSWALK_CELL_IDS.get(target_cell)
+    if (
+        crossing_id is not None
+        and not current_is_crosswalk
+        and not pedestrian["crossing_ready"]
+    ):
+        pedestrian["resume_state"] = pedestrian["state"]
+        pedestrian["state"] = "crossing_wait"
+        pedestrian["pause_timer"] = PEDESTRIAN_CROSSING_PAUSE
+        pedestrian["crossing_id"] = crossing_id
+        pedestrian["crossing_started"] = False
+        return False
+    if current_is_crosswalk:
+        pedestrian["crossing_ready"] = False
+
+    path = pedestrian["path"]
+    target_point = path[waypoint]
+    dx = target_point.x - pedestrian["x"]
+    dy = target_point.y - pedestrian["y"]
+    distance = (dx * dx + dy * dy) ** 0.5
+
+    if distance <= pedestrian["speed"] * dt:
+        pedestrian["x"] = target_point.x
+        pedestrian["y"] = target_point.y
+        if (
+            pedestrian["state"] == "returning"
+            and target_cell == pedestrian["home_door"]
+        ):
+            return True
+        if waypoint == len(path) - 1:
+            choose_pedestrian_destination(pedestrian, target_cell)
+        else:
+            pedestrian["waypoint"] += 1
+    elif distance > 0:
+        step = pedestrian["speed"] * dt / distance
+        next_x = pedestrian["x"] + dx * step
+        next_y = pedestrian["y"] + dy * step
+        pedestrian["x"] = next_x
+        pedestrian["y"] = next_y
+
+    pedestrian["walk_phase"] = (
+        pedestrian["walk_phase"] + pedestrian["speed"] * dt / 18
+    ) % 2
+    return False
+
+
+def return_pedestrian_home(pedestrian):
+    waypoint = pedestrian["waypoint"]
+    current_cell = pedestrian["path_cells"][waypoint - 1]
+    target_cell = pedestrian["path_cells"][waypoint]
+    home_cell = pedestrian["home_door"]
+    previous, _ = pedestrian_path_tree(home_cell)
+
+    candidates = []
+    for cell in (current_cell, target_cell):
+        if cell is None or cell not in previous:
+            continue
+        path_to_home = reconstruct_pedestrian_path(previous, cell)
+        route = list(reversed(path_to_home))
+        distance = pygame.Vector2(
+            pedestrian["x"],
+            pedestrian["y"],
+        ).distance_to(pedestrian_cell_center(cell))
+        total_distance = distance + (len(route) - 1) * BIG
+        candidates.append((total_distance, route))
+
+    if not candidates:
+        raise RuntimeError("Pedestrian cannot find a sidewalk route home")
+
+    _, route = min(candidates, key=lambda candidate: candidate[0])
+    pedestrian["path"] = [
+        pygame.Vector2(pedestrian["x"], pedestrian["y"]),
+        *(pedestrian_cell_center(cell) for cell in route),
+    ]
+    pedestrian["path_cells"] = [None, *route]
+    pedestrian["waypoint"] = 1
+    pedestrian["state"] = "returning"
+    pedestrian["crossing_ready"] = False
+    pedestrian.pop("crossing_id", None)
+    pedestrian.pop("crossing_started", None)
+    pedestrian.pop("resume_state", None)
+
+
+def spawn_replacement_pedestrian(index):
+    pedestrian = pedestrians[index]
+    excluded = {
+        other["home_door"]
+        for other_index, other in enumerate(pedestrians)
+        if other_index != index
+    }
+    excluded.add(pedestrian["home_door"])
+    homes = available_pedestrian_homes(excluded)
+    if not homes:
+        raise RuntimeError("No available doorstep for a replacement pedestrian")
+    home = random.choice(homes)
+    tile_id = random.choice(PERSON_TILES)
+    return create_pedestrian(home, tile_id)
+
+
+def update_pedestrians(dt, allow_contact=True):
+    global player_collision_this_frame
+
+    for index, pedestrian in enumerate(pedestrians):
+        if move_pedestrian(pedestrian, dt):
+            if pedestrian["state"] == "returning":
+                pedestrian["state"] = "home_pause"
+                pedestrian["pause_timer"] = PEDESTRIAN_HOME_PAUSE
+            else:
+                pedestrians[index] = spawn_replacement_pedestrian(index)
+                continue
+
+        if (
+            allow_contact
+            and ball_rect().colliderect(pedestrian_rect(pedestrian))
+        ):
+            player_collision_this_frame = True
+            if (
+                pedestrian["state"] == "walking"
+                or (
+                    pedestrian["state"] == "crossing_wait"
+                    and pedestrian.get("resume_state") == "walking"
+                )
+            ):
+                return_pedestrian_home(pedestrian)
+            if hit_cooldown <= 0:
+                apply_player_collision(
+                    pedestrian_rect(pedestrian),
+                    point_loss=50,
+                    notification="PEDESTRIAN! LOSE 50",
+                )
+
+
+def active_pedestrian_crossings():
+    active_crossings = set()
+    for pedestrian in pedestrians:
+        pedestrian_bounds = pedestrian_rect(pedestrian)
+        crossing_id = pedestrian.get("crossing_id")
+        if crossing_id is not None:
+            crossing_bounds = CROSSWALK_RECTS[crossing_id]
+            if pedestrian_bounds.colliderect(crossing_bounds):
+                pedestrian["crossing_started"] = True
+                active_crossings.add(crossing_id)
+            elif (
+                pedestrian["state"] == "crossing_wait"
+                or not pedestrian["crossing_started"]
+            ):
+                active_crossings.add(crossing_id)
+            else:
+                pedestrian.pop("crossing_id", None)
+                pedestrian.pop("crossing_started", None)
+
+        for crossing_id, crossing_bounds in CROSSWALK_RECTS.items():
+            if pedestrian_bounds.colliderect(crossing_bounds):
+                active_crossings.add(crossing_id)
+
+    return active_crossings
+
+
+def car_crossing_stop_x(car, active_crossings):
+    if car["direction"] > 0:
+        stop_lines = [
+            column * BIG - BIG * 2
+            for road_top, column in active_crossings
+            if road_top == car["row"]
+            and car["x"] <= column * BIG - BIG * 2
+        ]
+        return min(stop_lines) if stop_lines else None
+
+    stop_lines = [
+        (column + 2) * BIG
+        for road_top, column in active_crossings
+        if road_top == car["row"]
+        and car["x"] >= (column + 2) * BIG
+    ]
+    return max(stop_lines) if stop_lines else None
+
+
+def draw_pedestrians():
+    for pedestrian in pedestrians:
+        tile_id = pedestrian["tile"]
+        image = get_character_image(tile_id)
+        if pedestrian["x"] < pedestrian.get("previous_x", pedestrian["x"]):
+            image = pygame.transform.flip(image, True, False)
+
+        bob = 2 if pedestrian["walk_phase"] < 1 else 0
+        rect = image.get_rect(
+            center=(int(pedestrian["x"]), int(pedestrian["y"]) - bob)
+        )
+        screen.blit(image, rect)
+        pedestrian["previous_x"] = pedestrian["x"]
 
 
 def random_spot(avoid):
-    spot = random.choice(person_spots)
-    while spot == avoid:
-        spot = random.choice(person_spots)
-    return spot
+    excluded = set()
+    if avoid:
+        excluded.add((avoid.x // BIG, avoid.y // BIG))
+    if "pedestrians" in globals():
+        excluded.update(pedestrian["home_door"] for pedestrian in pedestrians)
+    available = [
+        spot for spot in person_spots
+        if (spot.x // BIG, spot.y // BIG) not in excluded
+    ]
+    if not available:
+        raise RuntimeError("No available doorstep for a delivery character")
+    return random.choice(available)
 
 
 sender = random_spot(None)
@@ -677,11 +1135,13 @@ receiver_look = None
 has_package = False
 deliveries = 0
 score = 0
+score_rgb_timer = 0
 delivery_streak = 0
 notifications = []
 NOTIFICATION_DURATION = 1.5
 particles = []
 boost_trail_timer = 0
+pedestrians = create_pedestrians()
 
 
 def spawn_boost_trail():
@@ -741,6 +1201,40 @@ def add_notification(text, duration=NOTIFICATION_DURATION, rainbow=False):
         "timer": duration,
         "rainbow": rainbow,
     })
+
+
+def apply_player_collision(rect, point_loss, notification):
+    global ball_vx, ball_vy, boost_timer, hit_cooldown, shake_timer
+    global score, delivery_streak, player_collision_this_frame
+
+    away_x = ball_x - rect.centerx
+    away_y = ball_y - rect.centery
+    length = (away_x ** 2 + away_y ** 2) ** 0.5 or 1
+    speed = (ball_vx ** 2 + ball_vy ** 2) ** 0.5
+    new_speed = min(max(speed, 300) * 2, MAX_SPEED * 2)
+
+    ball_vx = away_x / length * new_speed
+    ball_vy = away_y / length * new_speed
+    boost_timer = BOOST_TIME
+    hit_cooldown = HIT_COOLDOWN
+    shake_timer = SHAKE_DURATION
+    score = max(score - point_loss, 0)
+    delivery_streak = 0
+    player_collision_this_frame = True
+    add_notification(notification)
+    hit_sound.play()
+    spawn_delivery_particles(
+        ball_x,
+        ball_y,
+        colors=[
+            (255, 90, 50),
+            (255, 140, 40),
+            (255, 220, 100),
+            (255, 255, 255),
+        ],
+        count=12,
+        speed_range=(150, 350),
+    )
 
 
 def draw_particles():
@@ -816,9 +1310,9 @@ def draw_box(cx, cy):
 
 def draw_people():
     if has_package:
-        screen.blit(tiles[receiver_look], receiver)
+        draw_character(receiver_look, receiver)
     else:
-        screen.blit(tiles[sender_look], sender)
+        draw_character(sender_look, sender)
         draw_box(sender.centerx, sender.top - 4)
 
 
@@ -876,7 +1370,10 @@ def car_rect(car):
 
 def update_cars(dt):
     global cars, ball_vx, ball_vy, boost_timer, hit_cooldown
-    global score, delivery_streak, shake_timer
+    global score
+    global player_collision_this_frame
+
+    player_collision_this_frame = False
 
     for i in range(len(CAR_ROADS)):
         row, direction = CAR_ROADS[i]
@@ -890,9 +1387,17 @@ def update_cars(dt):
                 cars.append(spawn_car(row, direction))
                 car_timers[i] = random.uniform(CAR_WAIT_MIN, CAR_WAIT_MAX)
 
+    active_crossings = active_pedestrian_crossings()
     still_driving = []
     for car in cars:
-        car["x"] += car["speed"] * car["direction"] * dt
+        next_x = car["x"] + car["speed"] * car["direction"] * dt
+        stop_x = car_crossing_stop_x(car, active_crossings)
+        if stop_x is not None:
+            if car["direction"] > 0 and car["x"] <= stop_x < next_x:
+                next_x = stop_x
+            elif car["direction"] < 0 and car["x"] >= stop_x > next_x:
+                next_x = stop_x
+        car["x"] = next_x
         if -BIG * 2 <= car["x"] <= WIDTH:
             still_driving.append(car)
     cars = still_driving
@@ -908,37 +1413,16 @@ def update_cars(dt):
 
         # If we hit the car, this takes priority
         if ball_rect().colliderect(rect):
+            player_collision_this_frame = True
             # Hitting it cancels any near-miss progress
             car["near_miss_timer"] = 0
 
             if hit_cooldown <= 0:
-                away_x = ball_x - rect.centerx
-                away_y = ball_y - rect.centery
-                length = (away_x ** 2 + away_y ** 2) ** 0.5 or 1
-                speed = (ball_vx ** 2 + ball_vy ** 2) ** 0.5
-                new_speed = min(max(speed, 300) * 2, MAX_SPEED * 2)
-
-                ball_vx = away_x / length * new_speed
-                ball_vy = away_y / length * new_speed
-                boost_timer = BOOST_TIME
-                hit_cooldown = HIT_COOLDOWN
-                shake_timer = SHAKE_DURATION
-                score = max(score - 10, 0)
-                delivery_streak = 0
                 car["hit_player"] = True
-                add_notification("CAR! LOSE 10")
-                car_sound.play()
-                spawn_delivery_particles(
-                    ball_x,
-                    ball_y,
-                    colors=[
-                        (255, 90, 50),
-                        (255, 140, 40),
-                        (255, 220, 100),
-                        (255, 255, 255),
-                    ],
-                    count=12,
-                    speed_range=(150, 350),
+                apply_player_collision(
+                    rect,
+                    point_loss=10,
+                    notification="CAR! LOSE 10",
                 )
 
             continue
@@ -985,7 +1469,8 @@ def draw_hud():
     screen.blit(background, panel)
     pygame.draw.rect(screen, (255, 170, 60), panel, 3, border_radius=14)
 
-    text = hud_font.render(f"SCORE  {score}", True, (255, 255, 255))
+    score_color = get_rainbow_color() if score_rgb_timer > 0 else (255, 255, 255)
+    text = hud_font.render(f"SCORE  {score}", True, score_color)
     screen.blit(text, text.get_rect(midleft=(panel.left + 22, panel.centery)))
 
     seconds = max(time_left, 0)
@@ -1026,6 +1511,10 @@ def get_rainbow_color():
     return color.r, color.g, color.b
 
 
+def get_character_image(tile_id):
+    return tiles[tile_id]
+
+
 def draw_rainbow_message(text, center):
     hue = (pygame.time.get_ticks() * 0.08) % 360
     color = pygame.Color(0)
@@ -1043,25 +1532,26 @@ def draw_game_over():
     screen.blit(shade, (0, 0))
 
     if new_high_score:
-        draw_rainbow_message("NEW HIGHSCORE!", (WIDTH // 2, HEIGHT // 2 - 145))
+        draw_rainbow_message("NEW HIGHSCORE!", (WIDTH // 2, HEIGHT // 2 - 175))
 
-    draw_text("TIMES UP", big_font, (WIDTH // 2, HEIGHT // 2 - 90))
-    draw_text(f"FINAL SCORE  {score}", hud_font, (WIDTH // 2, HEIGHT // 2))
-    draw_text(f"DELIVERIES  {deliveries}", hud_font, (WIDTH // 2, HEIGHT // 2 + 45))
+    draw_text("TIMES UP", end_title_font, (WIDTH // 2, HEIGHT // 2 - 100))
+    draw_text(f"FINAL SCORE  {score}", end_detail_font, (WIDTH // 2, HEIGHT // 2 - 14))
+    draw_text(f"DELIVERIES  {deliveries}", end_detail_font, (WIDTH // 2, HEIGHT // 2 + 28))
 
     mouse_over = PLAY_AGAIN_BUTTON.collidepoint(pygame.mouse.get_pos())
     color = (255, 170, 60) if mouse_over else (230, 120, 40)
     pygame.draw.rect(screen, color, PLAY_AGAIN_BUTTON, border_radius=12)
     pygame.draw.rect(screen, (40, 20, 10), PLAY_AGAIN_BUTTON, 4, border_radius=12)
-    draw_text("PLAY AGAIN", button_font, PLAY_AGAIN_BUTTON.center)
+    draw_text("PLAY AGAIN", end_button_font, PLAY_AGAIN_BUTTON.center)
 
 
 def reset_game():
     global ball_x, ball_y, ball_vx, ball_vy
     global sender, sender_look, receiver, has_package, deliveries
-    global score, delivery_streak, new_high_score
+    global score, score_rgb_timer, delivery_streak, new_high_score
     global time_left, game_over, cars, car_timers, boost_timer, hit_cooldown, boost_trail_timer, shake_timer
     global ball_milestone_unlocked, background_milestone_unlocked
+    global pedestrians
     ball_x = START_X
     ball_y = START_Y
     ball_vx = 0
@@ -1072,6 +1562,7 @@ def reset_game():
     has_package = False
     deliveries = 0
     score = 0
+    score_rgb_timer = 0
     ball_milestone_unlocked = False
     background_milestone_unlocked = False
     delivery_streak = 0
@@ -1085,6 +1576,8 @@ def reset_game():
     hit_cooldown = 0
     shake_timer = 0
     boost_trail_timer = 0
+    game_over_sound.stop()
+    pedestrians = create_pedestrians()
 
 
 def draw_start_screen():
@@ -1105,34 +1598,9 @@ def draw_start_screen():
         draw_text("ESC TO QUIT", hud_font, (WIDTH // 2, PLAY_AGAIN_BUTTON.bottom + 35))
 
 
-debug_font = pygame.font.Font(None, 24)
-show_debug = False
-
-
-def draw_debug():
-    lines = [
-        f"FPS: {clock.get_fps():.0f}",
-        f"ball: ({ball_x:.0f}, {ball_y:.0f})",
-        f"speed: ({ball_vx:.0f}, {ball_vy:.0f})",
-        f"has_package: {has_package}",
-        f"boost: {boost_timer:.1f}",
-    ]
-    for i, text in enumerate(lines):
-        image = debug_font.render(text, True, (255, 255, 0))
-        screen.blit(image, (8, 72 + i * 20))
-
-    pygame.draw.rect(screen, (255, 0, 0), ball_rect(), 1)
-    target = receiver if has_package else sender
-    pygame.draw.rect(screen, (0, 255, 0), target, 2)
-    for wall in walls:
-        pygame.draw.rect(screen, (0, 200, 255), wall, 1)
-    for car in cars:
-        pygame.draw.rect(screen, (255, 0, 255), car_rect(car), 2)
-
-
 async def main():
-    global show_debug, started, game_over, time_left, shake_timer, boost_trail_timer, high_score, new_high_score
-    global ball_milestone_unlocked, background_milestone_unlocked
+    global started, game_over, time_left, shake_timer, boost_trail_timer, high_score, new_high_score
+    global ball_milestone_unlocked, background_milestone_unlocked, score_rgb_timer
 
     running = True
     while running:
@@ -1141,13 +1609,6 @@ async def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_F1:
-                show_debug = not show_debug
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_F2:
-                ball_milestone_unlocked = True
-                background_milestone_unlocked = True
-                add_notification("MILESTONES TEST UNLOCKED")
-                shake_timer = 0.2
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE and not WEB:
                 running = False
             if not started:
@@ -1165,6 +1626,8 @@ async def main():
             move_ball(dt)
             update_people()
             update_cars(dt)
+            update_pedestrians(dt)
+            play_pending_bounce_sound()
             if boost_timer > 0:
                 boost_trail_timer -= dt
 
@@ -1182,6 +1645,7 @@ async def main():
                 notification for notification in notifications
                 if notification["timer"] > 0
             ]
+            score_rgb_timer = max(score_rgb_timer - dt, 0)
             time_left -= dt
 
             if time_left <= 0:
@@ -1191,29 +1655,29 @@ async def main():
                     save_high_score(high_score)
                 else:
                     new_high_score = False
+                game_over_sound.play()
                 game_over = True
 
-        if background_milestone_unlocked:
-            tinted_city = city_surface.copy()
+        if not game_over and not started:
+            update_pedestrians(dt, allow_contact=False)
 
-            tint = pygame.Surface(screen.get_size())
-            tint.fill(get_rainbow_color())
-            tint.set_alpha(35)
+        screen.blit(city_surface, (0, 0))
 
-            tinted_city.blit(tint, (0, 0))
-            screen.blit(tinted_city, (0, 0))
-        else:
-            screen.blit(city_surface, (0, 0))
-
+        draw_pedestrians()
         draw_people()
         draw_ball()
         if has_package:
             draw_box(int(ball_x), int(ball_y) - 20)
         draw_cars()
         draw_particles()
+
+        if background_milestone_unlocked:
+            tint = pygame.Surface(screen.get_size())
+            tint.fill(get_rainbow_color())
+            tint.set_alpha(35)
+            screen.blit(tint, (0, 0))
+
         draw_hud()
-        if show_debug:
-            draw_debug()
         if game_over:
             draw_game_over()
         if not started:
