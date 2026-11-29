@@ -33,6 +33,19 @@ def save_high_score(value):
     except Exception as error:
         print("Could not save high score:", error)
 
+def update_milestones():
+    global ball_milestone_unlocked, background_milestone_unlocked
+    global shake_timer
+
+    if score >= BALL_MILESTONE and not ball_milestone_unlocked:
+        ball_milestone_unlocked = True
+        shake_timer = 0.15
+        add_notification("BALL RGB UNLOCKED!", rainbow=True)
+
+    if score >= BACKGROUND_MILESTONE and not background_milestone_unlocked:
+        background_milestone_unlocked = True
+        shake_timer = 0.2
+        add_notification("CITY RGB UNLOCKED!", rainbow=True)
 
 def check_high_score():
     global new_high_score
@@ -280,6 +293,11 @@ MAX_SPEED = 460
 DRAG = 1.0
 BOUNCE = 0.9
 BOUNCE_SOUND_MIN_SPEED = 220
+BALL_MILESTONE = 1000
+BACKGROUND_MILESTONE = 2000
+
+ball_milestone_unlocked = False
+background_milestone_unlocked = False
 
 ball_image = pygame.image.load(str(ASSET_DIR / "images" / "ball.png")).convert_alpha()
 ball_image = pygame.transform.scale(ball_image, (BALL_RADIUS * 2 + 4, BALL_RADIUS * 2 + 4))
@@ -389,8 +407,18 @@ def move_ball(dt):
 
 
 def draw_ball():
-    rect = ball_image.get_rect(center=(int(ball_x), int(ball_y)))
-    screen.blit(ball_image, rect)
+    image = ball_image
+
+    if ball_milestone_unlocked:
+        image = ball_image.copy()
+
+        tint = pygame.Surface(image.get_size())
+        tint.fill(get_rainbow_color())
+
+        image.blit(tint, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+
+    rect = image.get_rect(center=(int(ball_x), int(ball_y)))
+    screen.blit(image, rect)
 
 
 PERSON_TILES = [108, 120, 121]
@@ -523,6 +551,7 @@ def update_people():
             delivery_reward = 100 + streak_bonus
             score += delivery_reward
             check_high_score()
+            update_milestones()
             spawn_delivery_particles(
                 receiver.centerx,
                 receiver.centery,
@@ -689,6 +718,7 @@ def update_cars(dt):
             if car["near_miss_timer"] >= NEAR_MISS_DURATION:
                 score += 25
                 check_high_score()
+                update_milestones()
                 car["near_miss_awarded"] = True
                 add_notification("NEAR MISS! GET 25")
         else:
@@ -753,6 +783,11 @@ def draw_text(text, font, center):
     screen.blit(shadow, (rect.x + 3, rect.y + 3))
     screen.blit(image, rect)
 
+def get_rainbow_color():
+    hue = (pygame.time.get_ticks() * 0.08) % 360
+    color = pygame.Color(0)
+    color.hsva = (hue, 100, 100, 100)
+    return color.r, color.g, color.b
 
 def draw_rainbow_message(text, center):
     hue = (pygame.time.get_ticks() * 0.08) % 360
@@ -788,6 +823,7 @@ def reset_game():
     global sender, sender_look, receiver, has_package, deliveries
     global score, delivery_streak, new_high_score
     global time_left, game_over, cars, car_timers, boost_timer, hit_cooldown, boost_trail_timer
+    global ball_milestone_unlocked, background_milestone_unlocked
     ball_x = START_X
     ball_y = START_Y
     ball_vx = 0
@@ -798,6 +834,8 @@ def reset_game():
     has_package = False
     deliveries = 0
     score = 0
+    ball_milestone_unlocked = False
+    background_milestone_unlocked = False
     delivery_streak = 0
     new_high_score = False
     notifications.clear()
@@ -856,6 +894,7 @@ def draw_debug():
 
 async def main():
     global show_debug, started, game_over, time_left, shake_timer, boost_trail_timer, high_score, new_high_score
+    global ball_milestone_unlocked, background_milestone_unlocked
 
     running = True
     while running:
@@ -866,6 +905,11 @@ async def main():
                 running = False
             if event.type == pygame.KEYDOWN and event.key == pygame.K_F1:
                 show_debug = not show_debug
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_F2:
+                ball_milestone_unlocked = True
+                background_milestone_unlocked = True
+                add_notification("MILESTONES TEST UNLOCKED")
+                shake_timer = 0.2
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE and not WEB:
                 running = False
             if not started:
@@ -911,7 +955,18 @@ async def main():
                     new_high_score = False
                 game_over = True
 
-        screen.blit(city_surface, (0, 0))
+        if background_milestone_unlocked:
+            tinted_city = city_surface.copy()
+
+            tint = pygame.Surface(screen.get_size())
+            tint.fill(get_rainbow_color())
+            tint.set_alpha(35)
+
+            tinted_city.blit(tint, (0, 0))
+            screen.blit(tinted_city, (0, 0))
+        else:
+            screen.blit(city_surface, (0, 0))
+
         draw_people()
         draw_ball()
         if has_package:
