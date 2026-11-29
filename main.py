@@ -11,6 +11,7 @@ WEB = sys.platform == "emscripten"
 HIGH_SCORE_KEY = "high_score"
 HIGH_SCORE_FILE = Path(__file__).resolve().parent / "high_score"
 
+
 def load_high_score():
     try:
         if WEB:
@@ -23,6 +24,7 @@ def load_high_score():
         pass
     return 0
 
+
 def save_high_score(value):
     try:
         if WEB:
@@ -32,6 +34,7 @@ def save_high_score(value):
             HIGH_SCORE_FILE.write_text(json.dumps({"high_score": value}))
     except Exception as error:
         print("Could not save high score:", error)
+
 
 def update_milestones():
     global ball_milestone_unlocked, background_milestone_unlocked
@@ -47,6 +50,7 @@ def update_milestones():
         shake_timer = 0.2
         add_notification("CITY RGB UNLOCKED!", rainbow=True)
 
+
 def check_high_score():
     global new_high_score
 
@@ -55,6 +59,7 @@ def check_high_score():
         new_high_score = True
         add_notification("NEW HIGHSCORE!", duration=4.0, rainbow=True)
 
+
 high_score = load_high_score()
 new_high_score = False
 
@@ -62,6 +67,8 @@ TILE = 16
 SPACING = 1
 SCALE = 3
 BIG = TILE * SCALE
+GRID_COLS = 20
+GRID_ROWS = 15
 
 try:
     ASSET_DIR = Path(__file__).resolve().parent / "assets"
@@ -128,164 +135,392 @@ big_font = pygame.font.Font(FONT_PATH, 96)
 button_font = pygame.font.Font(FONT_PATH, 44)
 
 
-ROOF = [
-    [0, 1, 2],
-    [12, 13, 14],
-    [24, 25, 26],
-]
-BLUE_ROOF = [[6, 7, 8], [18, 19, 20], [30, 31, 32]]
-WALL = 37
-BROWN_WALL = 43
-DOOR = 52
-SHOP = 56
-SHOP_RIGHT = 57
-SIDEWALK = 88
-SIDEWALK_CRACKED = 100
-ROAD_TOP = 63
-ROAD_BOTTOM = 75
-CROSSWALK_TOP = 64
-CROSSWALK_BOTTOM = 76
 ROAD_COLOR = (62, 70, 92)
+SIDEWALK_CLEAN = 88
+SIDEWALK_CRACKED = 100
 
-PROPS = {
-    "T": 71,
-    "O": 70,
-    "H": 82,
-    "L": 84,
-    "K": 96,
-    "t": 109,
-    "R": 118,
-    "F": 102,
-    "f": 130,
-    "<": 93,
-    "=": 94,
-    ">": 95,
+ROAD_H_TOP = 63
+ROAD_H_BOT = 75
+CROSSWALK_H_TOP = 64
+CROSSWALK_H_BOT = 76
+
+ROOF_STYLES = {
+    "brown": {
+        "grid": [
+            [0, 1, 2],
+            [12, 13, 14],
+            [24, 25, 26],
+        ],
+        "v_strip": (3, 15, 27),
+        "h_strip": (4, 16, 5),
+        "single": 17,
+        "details": (28, 29),
+    },
+    "blue": {
+        "grid": [
+            [6, 7, 8],
+            [18, 19, 20],
+            [30, 31, 32],
+        ],
+        "v_strip": (9, 21, 33),
+        "h_strip": (10, 22, 11),
+        "single": 23,
+        "details": (34, 35),
+    },
+}
+
+WALL_STYLES = {
+    "red": {
+        "upper_left": 36,
+        "upper_mids": (37, 38, 39),
+        "upper_right": 41,
+        "upper_single": 60,
+        "window_1": 40,
+        "lower_left": 48,
+        "lower_mid": 49,
+        "lower_right": 53,
+        "lower_single": 72,
+        "door_1": 52,
+        "double_2": (50, 51),  # double doors
+    },
+    "brown": {
+        "upper_left": 42,
+        "upper_mids": (43, 44, 45),
+        "upper_right": 47,
+        "upper_single": 66,
+        "window_1": 46,
+        "lower_left": 54,
+        "lower_mid": 55,
+        "lower_right": 59,
+        "lower_single": 78,
+        "door_1": 58,
+        "double_2": (56, 57),  # wide shop window
+    },
+}
+
+# Multi-tile props grouped together so we don't have to place them tile by tile
+PREFABS = {
+    "bus_shelter": [
+        [91, 92],
+        [103, 104],
+    ],
+    "wood_fence_yard": [
+        [105, 107],
+        [129, 131],
+    ],
+    "chain_fence_3": [
+        [126, 127, 128],
+    ],
+    "wood_fence_3": [
+        [129, 130, 131],
+    ],
+    "bush_planter_2": [
+        [81, 83],
+    ],
+    "bush_planter_3": [
+        [81, 82, 83],
+    ],
+    "wood_bench_2": [
+        [93, 95],
+    ],
+    "wood_bench_3": [
+        [93, 94, 95],
+    ],
 }
 
 TALL_PROPS = {
-    "Y": (68, 80),
-    "Z": (67, 79),
-    "l": (86, 98),
-    "p": (87, 99),
+    "tree_yellow": (67, 79),
+    "tree_green": (68, 80),
+    "pipe_pole": (85, 97),
+    "lamp": (86, 98),
+    "utility_pole": (87, 99),
 }
 
-CITY_MAP = [
-    ".####....BBBB...###L",
-    ".####.Y..BBBB.Y.###.",
-    ".wdww.t..bsSb.F.wdw.",
-    "l.P.......P......P.l",
-    "rrrrrrrzrrrrrrzrrrrr",
-    "rrrrrrrzrrrrrrzrrrrr",
-    "..H<=>....f.....<=>K",
-    "...BBB..Y.####..BBB.",
-    "...BBB.H..####..BBB.",
-    "...sSb....wwdw..sSb.",
-    "l...P.......P....P.l",
-    "rrrrrrrrzrrrrrrzrrrr",
-    "rrrrrrrrzrrrrrrzrrrr",
-    "..P..F....P...t..P..",
-    "T.f<=>.Y.ff.O.<=>.ZT",
-]
-
-ROADS = "rz"
-SOLID = "#BwdbsS" + "".join(PROPS) + "".join(TALL_PROPS)
-SMALL_SOLID = "LKtRFlp"
+SINGLE_PROPS = {
+    "planter_empty": 69,
+    "shrub_yellow": 70,
+    "shrub_green": 71,
+    "sign_stop": 84,
+    "sign_car": 96,
+    "wire": 90,
+    "hydrant": 102,
+    "barrel": 109,
+    "trash_bag": 118,
+}
 
 CAR_ROADS = [(4, 1), (11, -1)]
 CAR_DESIGNS = [((110, 111), (122, 123)), ((112, 113), (124, 125))]
 
 
-def is_roof(x, y, char):
-    if y < 0 or y >= len(CITY_MAP) or x < 0 or x >= len(CITY_MAP[y]):
-        return False
-    return CITY_MAP[y][x] == char
+class CityMapBuilder:
+    def __init__(self, width, height):
+        self.surface = pygame.Surface((width, height))
+        self.surface.fill(ROAD_COLOR)
+        self.walls = []
+        self.person_spots = []
+        self.overhead_draws = []
 
+    def blit_tile(self, tile_index, gx, gy):
+        if 0 <= gx < GRID_COLS and 0 <= gy < GRID_ROWS:
+            self.surface.blit(tiles[tile_index], (gx * BIG, gy * BIG))
 
-def is_road(x, y):
-    if y < 0 or y >= len(CITY_MAP):
-        return False
-    return CITY_MAP[y][x] in ROADS
+    def stamp_roof_detail(self, detail_tile_index, gx, gy):
+        # Trim the outer edges so roof patches don't overwrite the roof borders
+        if 0 <= gx < GRID_COLS and 0 <= gy < GRID_ROWS:
+            margin = 3 * SCALE
+            inner_size = BIG - margin * 2
+            patch = tiles[detail_tile_index].subsurface((margin, margin, inner_size, inner_size))
+            self.surface.blit(patch, (gx * BIG + margin, gy * BIG + margin))
 
+    def add_collider(self, gx, gy, gw=1, gh=1, shrink=0):
+        rect = pygame.Rect(gx * BIG, gy * BIG, gw * BIG, gh * BIG)
+        if shrink:
+            rect = rect.inflate(-shrink, -shrink)
+        self.walls.append(rect)
 
-def roof_tile(x, y, char, grid):
-    if not is_roof(x, y - 1, char):
-        row = 0
-    elif not is_roof(x, y + 1, char):
-        row = 2
-    else:
-        row = 1
+    def add_person_spot(self, gx, gy):
+        self.person_spots.append(pygame.Rect(gx * BIG, gy * BIG, BIG, BIG))
 
-    if not is_roof(x - 1, y, char):
-        col = 0
-    elif not is_roof(x + 1, y, char):
-        col = 2
-    else:
-        col = 1
+    def fill_sidewalks(self):
+        for gy in range(GRID_ROWS):
+            for gx in range(GRID_COLS):
+                cracked = ((gx * 11 + gy * 7 + (gx ^ gy)) % 31 == 0)
+                self.blit_tile(SIDEWALK_CRACKED if cracked else SIDEWALK_CLEAN, gx, gy)
 
-    return grid[row][col]
+    def place_horizontal_road(self, top_row, crosswalk_cols=()):
+        crosswalk_set = set(crosswalk_cols)
+        for gx in range(GRID_COLS):
+            is_cross = gx in crosswalk_set
+            self.blit_tile(CROSSWALK_H_TOP if is_cross else ROAD_H_TOP, gx, top_row)
+            self.blit_tile(CROSSWALK_H_BOT if is_cross else ROAD_H_BOT, gx, top_row + 1)
+
+    def place_roof(self, gx, gy, w, h, style_name, details=()):
+        style = ROOF_STYLES[style_name]
+        if w == 1 and h == 1:
+            self.blit_tile(style["single"], gx, gy)
+        elif w == 1:
+            t_top, t_mid, t_bot = style["v_strip"]
+            for dy in range(h):
+                tile_id = t_top if dy == 0 else (t_bot if dy == h - 1 else t_mid)
+                self.blit_tile(tile_id, gx, gy + dy)
+        elif h == 1:
+            t_left, t_mid, t_right = style["h_strip"]
+            for dx in range(w):
+                tile_id = t_left if dx == 0 else (t_right if dx == w - 1 else t_mid)
+                self.blit_tile(tile_id, gx + dx, gy)
+        else:
+            grid = style["grid"]
+            for dy in range(h):
+                r_idx = 0 if dy == 0 else (2 if dy == h - 1 else 1)
+                for dx in range(w):
+                    c_idx = 0 if dx == 0 else (2 if dx == w - 1 else 1)
+                    self.blit_tile(grid[r_idx][c_idx], gx + dx, gy + dy)
+
+        detail_tiles = style["details"]
+        for dx, dy, variant in details:
+            self.stamp_roof_detail(detail_tiles[variant % len(detail_tiles)], gx + dx, gy + dy)
+
+    def place_building(
+        self,
+        gx,
+        gy,
+        w,
+        roof_rows,
+        roof_style,
+        wall_style=None,
+        windows_1=(),
+        doors_1=(),
+        doubles_2=(),
+        roof_details=(),
+    ):
+        self.place_roof(gx, gy, w, roof_rows, roof_style, details=roof_details)
+        total_rows = roof_rows
+
+        if wall_style is not None:
+            style = WALL_STYLES[wall_style]
+            upper_y = gy + roof_rows
+            lower_y = gy + roof_rows + 1
+            total_rows += 2
+
+            if w == 1:
+                self.blit_tile(style["upper_single"], gx, upper_y)
+                self.blit_tile(style["lower_single"], gx, lower_y)
+            else:
+                mids = style["upper_mids"]
+                for dx in range(w):
+                    if dx == 0:
+                        u_tile = style["upper_left"]
+                        l_tile = style["lower_left"]
+                    elif dx == w - 1:
+                        u_tile = style["upper_right"]
+                        l_tile = style["lower_right"]
+                    else:
+                        u_tile = mids[(gx + dx) % len(mids)]
+                        l_tile = style["lower_mid"]
+                    self.blit_tile(u_tile, gx + dx, upper_y)
+                    self.blit_tile(l_tile, gx + dx, lower_y)
+
+                for dx in windows_1:
+                    if 0 < dx < w - 1:
+                        self.blit_tile(style["window_1"], gx + dx, upper_y)
+
+                for dx in doors_1:
+                    if 0 < dx < w - 1:
+                        self.blit_tile(style["door_1"], gx + dx, lower_y)
+
+                left_2, right_2 = style["double_2"]
+                for dx in doubles_2:
+                    if 0 < dx < w - 2:
+                        self.blit_tile(left_2, gx + dx, lower_y)
+                        self.blit_tile(right_2, gx + dx + 1, lower_y)
+
+        self.add_collider(gx, gy, w, total_rows)
+
+    def place_prefab(self, gx, gy, prefab_name, solid=True, shrink=8):
+        grid = PREFABS[prefab_name]
+        h = len(grid)
+        w = len(grid[0])
+        for dy, row in enumerate(grid):
+            for dx, tile_id in enumerate(row):
+                self.blit_tile(tile_id, gx + dx, gy + dy)
+        if solid:
+            self.add_collider(gx, gy, w, h, shrink=shrink)
+
+    def place_prop(self, gx, gy, prop_name, solid=True, shrink=16, overhead=False):
+        tile_id = SINGLE_PROPS[prop_name]
+        if overhead:
+            self.overhead_draws.append((tile_id, gx, gy))
+        else:
+            self.blit_tile(tile_id, gx, gy)
+        if solid:
+            self.add_collider(gx, gy, 1, 1, shrink=shrink)
+
+    def place_tall_prop(self, gx, gy_base, prop_name, solid=True, shrink=16):
+        # Draw the top half later so it overlaps whatever is behind it
+        top_id, bot_id = TALL_PROPS[prop_name]
+        self.blit_tile(bot_id, gx, gy_base)
+        if gy_base > 0:
+            self.overhead_draws.append((top_id, gx, gy_base - 1))
+        if solid:
+            collider_top = max(gy_base - 1, 0)
+            collider_height = 2 if gy_base > 0 else 1
+            self.add_collider(gx, collider_top, 1, collider_height, shrink=shrink)
+
+    def finalize(self):
+        for tile_id, gx, gy in self.overhead_draws:
+            self.blit_tile(tile_id, gx, gy)
+        return self.surface, self.walls, self.person_spots
 
 
 def build_city():
-    city = pygame.Surface(screen.get_size())
-    city.fill(ROAD_COLOR)
+    builder = CityMapBuilder(WIDTH, HEIGHT)
+    builder.fill_sidewalks()
 
-    for y, line in enumerate(CITY_MAP):
-        for x, char in enumerate(line):
-            pos = (x * BIG, y * BIG)
+    # Main roads with crosswalks
+    builder.place_horizontal_road(4, crosswalk_cols=(5, 14))
+    builder.place_horizontal_road(11, crosswalk_cols=(5, 14))
 
-            if char in ROADS:
-                top_lane = not is_road(x, y - 1)
-                if char == "z":
-                    city.blit(tiles[CROSSWALK_TOP if top_lane else CROSSWALK_BOTTOM], pos)
-                else:
-                    city.blit(tiles[ROAD_TOP if top_lane else ROAD_BOTTOM], pos)
-                continue
+    # --- Top block ---
+    builder.place_building(
+        gx=0, gy=0, w=5, roof_rows=1,
+        roof_style="brown", wall_style="red",
+        windows_1=(1, 3), doubles_2=(1,),
+    )
 
-            if (x * 7 + y * 3) % 9 == 0:
-                city.blit(tiles[SIDEWALK_CRACKED], pos)
-            else:
-                city.blit(tiles[SIDEWALK], pos)
+    builder.place_building(
+        gx=7, gy=0, w=6, roof_rows=1,
+        roof_style="blue", wall_style="brown",
+        windows_1=(1, 4), doors_1=(1,), doubles_2=(2,),
+    )
 
-            if char == "#":
-                city.blit(tiles[roof_tile(x, y, "#", ROOF)], pos)
-            elif char == "B":
-                city.blit(tiles[roof_tile(x, y, "B", BLUE_ROOF)], pos)
-            elif char == "w":
-                city.blit(tiles[WALL], pos)
-            elif char == "d":
-                city.blit(tiles[DOOR], pos)
-            elif char == "b":
-                city.blit(tiles[BROWN_WALL], pos)
-            elif char == "s":
-                city.blit(tiles[SHOP], pos)
-            elif char == "S":
-                city.blit(tiles[SHOP_RIGHT], pos)
-            elif char in PROPS:
-                city.blit(tiles[PROPS[char]], pos)
-            elif char in TALL_PROPS:
-                top, bottom = TALL_PROPS[char]
-                city.blit(tiles[bottom], pos)
-                if y > 0:
-                    city.blit(tiles[top], (x * BIG, (y - 1) * BIG))
+    builder.place_building(
+        gx=15, gy=0, w=4, roof_rows=1,
+        roof_style="brown", wall_style="red",
+        windows_1=(1,), doors_1=(2,),
+    )
+    builder.place_building(
+        gx=19, gy=0, w=1, roof_rows=1,
+        roof_style="blue", wall_style="brown",
+    )
 
-    return city
+    builder.place_prop(0, 3, "sign_stop")
+    builder.place_prop(19, 3, "sign_car")
+
+    # --- Middle block ---
+    builder.place_building(
+        gx=0, gy=6, w=5, roof_rows=2,
+        roof_style="blue", wall_style="brown",
+        windows_1=(1, 3), doubles_2=(1,), doors_1=(3,),
+    )
+    builder.place_tall_prop(6, 9, "lamp")
+
+    builder.place_building(
+        gx=7, gy=6, w=4, roof_rows=2,
+        roof_style="brown", wall_style="red",
+        windows_1=(1, 2), doubles_2=(1,),
+    )
+
+    # Bus stop and bench
+    builder.place_prefab(11, 6, "bus_shelter", solid=True, shrink=8)
+    builder.place_prefab(11, 8, "wood_bench_2", solid=True, shrink=10)
+    builder.place_prop(12, 9, "planter_empty")
+
+    builder.place_prop(15, 6, "shrub_yellow")
+    builder.place_building(
+        gx=15, gy=7, w=1, roof_rows=1,
+        roof_style="brown", wall_style="red",
+    )
+    builder.place_building(
+        gx=16, gy=6, w=4, roof_rows=2,
+        roof_style="brown", wall_style="red",
+        windows_1=(1,), doors_1=(1,),
+    )
+
+    builder.place_prop(0, 10, "hydrant")
+    builder.place_prop(19, 10, "barrel")
+
+    # --- Bottom edge (rooftops and park area) ---
+    builder.place_building(
+        gx=0, gy=13, w=3, roof_rows=2,
+        roof_style="brown", wall_style=None,
+    )
+    builder.place_building(
+        gx=3, gy=13, w=1, roof_rows=2,
+        roof_style="blue", wall_style=None,
+    )
+
+    builder.place_tall_prop(4, 14, "tree_green")
+    builder.place_prefab(5, 14, "chain_fence_3", solid=True, shrink=6)
+    builder.place_tall_prop(8, 14, "utility_pole")
+    builder.place_prop(9, 13, "wire", solid=False, overhead=True)
+    builder.place_prop(9, 14, "trash_bag")
+    builder.place_tall_prop(10, 14, "utility_pole")
+    builder.place_prefab(11, 14, "bush_planter_3", solid=True, shrink=6)
+    builder.place_tall_prop(14, 14, "lamp")
+    builder.place_tall_prop(15, 14, "tree_yellow")
+
+    builder.place_building(
+        gx=16, gy=13, w=1, roof_rows=2,
+        roof_style="brown", wall_style=None,
+    )
+    builder.place_building(
+        gx=17, gy=13, w=3, roof_rows=2,
+        roof_style="blue", wall_style=None,
+    )
+
+    # Spots where people can spawn for pickups and deliveries
+    delivery_coords = [
+        (2, 3), (5, 2), (8, 3), (14, 3), (17, 3),
+        (3, 10), (6, 7), (8, 10), (11, 9), (13, 7), (17, 10),
+        (5, 13), (9, 13), (13, 13),
+    ]
+    for gx, gy in delivery_coords:
+        builder.add_person_spot(gx, gy)
+
+    return builder.finalize()
 
 
-for row_number, line in enumerate(CITY_MAP):
-    if len(line) != 20:
-        print(f"MAP WARNING: row {row_number} has {len(line)} characters, not 20")
-
-city_surface = build_city()
-
-
-walls = []
-for y, line in enumerate(CITY_MAP):
-    for x, char in enumerate(line):
-        if char in SOLID:
-            rect = pygame.Rect(x * BIG, y * BIG, BIG, BIG)
-            if char in SMALL_SOLID:
-                rect = rect.inflate(-16, -16)
-            walls.append(rect)
+city_surface, walls, person_spots = build_city()
 
 BALL_RADIUS = 12
 ACCEL = 1500
@@ -314,8 +549,12 @@ boost_timer = 0
 
 
 def ball_rect():
-    return pygame.Rect(int(ball_x - BALL_RADIUS), int(ball_y - BALL_RADIUS),
-                       BALL_RADIUS * 2, BALL_RADIUS * 2)
+    return pygame.Rect(
+        int(ball_x - BALL_RADIUS),
+        int(ball_y - BALL_RADIUS),
+        BALL_RADIUS * 2,
+        BALL_RADIUS * 2,
+    )
 
 
 def move_ball(dt):
@@ -423,12 +662,6 @@ def draw_ball():
 
 PERSON_TILES = [108, 120, 121]
 
-person_spots = []
-for y, line in enumerate(CITY_MAP):
-    for x, char in enumerate(line):
-        if char == "P":
-            person_spots.append(pygame.Rect(x * BIG, y * BIG, BIG, BIG))
-
 
 def random_spot(avoid):
     spot = random.choice(person_spots)
@@ -449,6 +682,7 @@ notifications = []
 NOTIFICATION_DURATION = 1.5
 particles = []
 boost_trail_timer = 0
+
 
 def spawn_boost_trail():
     speed = (ball_vx ** 2 + ball_vy ** 2) ** 0.5
@@ -472,16 +706,17 @@ def spawn_boost_trail():
         "color": random.choice([
             (255, 220, 60),
             (255, 160, 40),
-            (255, 120, 30)
-        ])
+            (255, 120, 30),
+        ]),
     })
+
 
 def spawn_delivery_particles(x, y, colors=None, count=18, speed_range=(80, 250), lifetime=0.5, size_range=(3, 6)):
     if colors is None:
         colors = [
             (255, 220, 60),
             (255, 160, 40),
-            (255, 255, 255)
+            (255, 255, 255),
         ]
 
     for _ in range(count):
@@ -496,15 +731,17 @@ def spawn_delivery_particles(x, y, colors=None, count=18, speed_range=(80, 250),
             "vy": direction.y * speed,
             "timer": lifetime,
             "size": random.randint(*size_range),
-            "color": random.choice(colors)
+            "color": random.choice(colors),
         })
+
 
 def add_notification(text, duration=NOTIFICATION_DURATION, rainbow=False):
     notifications.append({
         "text": text,
         "timer": duration,
-        "rainbow": rainbow
+        "rainbow": rainbow,
     })
+
 
 def draw_particles():
     for particle in particles:
@@ -512,7 +749,7 @@ def draw_particles():
             screen,
             particle["color"],
             (int(particle["x"]), int(particle["y"])),
-            particle["size"]
+            particle["size"],
         )
 
 
@@ -558,12 +795,12 @@ def update_people():
                 colors=[
                     (255, 215, 90),
                     (255, 240, 180),
-                    (255, 255, 255)
+                    (255, 255, 255),
                 ],
                 count=8,
                 speed_range=(50, 120),
                 lifetime=0.12,
-                size_range=(1, 3)
+                size_range=(1, 3),
             )
 
             add_notification(f"DELIVERY! GET {delivery_reward}")
@@ -596,8 +833,6 @@ NEAR_MISS_DURATION = 0.25
 SHAKE_DURATION = 0.12
 SHAKE_AMOUNT = 4
 shake_timer = 0
-
-
 
 
 def make_car_image(design, going_right):
@@ -693,15 +928,17 @@ def update_cars(dt):
                 car["hit_player"] = True
                 add_notification("CAR! LOSE 10")
                 car_sound.play()
-                spawn_delivery_particles(ball_x, ball_y,
-                colors=[
-                (255, 90, 50),
-                (255, 140, 40),
-                (255, 220, 100),
-                (255, 255, 255)
-            ],
-                count=12,
-                speed_range=(150, 350)
+                spawn_delivery_particles(
+                    ball_x,
+                    ball_y,
+                    colors=[
+                        (255, 90, 50),
+                        (255, 140, 40),
+                        (255, 220, 100),
+                        (255, 255, 255),
+                    ],
+                    count=12,
+                    speed_range=(150, 350),
                 )
 
             continue
@@ -723,8 +960,6 @@ def update_cars(dt):
                 add_notification("NEAR MISS! GET 25")
         else:
             car["near_miss_timer"] = 0
-        
-
 
 
 def draw_cars():
@@ -783,11 +1018,13 @@ def draw_text(text, font, center):
     screen.blit(shadow, (rect.x + 3, rect.y + 3))
     screen.blit(image, rect)
 
+
 def get_rainbow_color():
     hue = (pygame.time.get_ticks() * 0.08) % 360
     color = pygame.Color(0)
     color.hsva = (hue, 100, 100, 100)
     return color.r, color.g, color.b
+
 
 def draw_rainbow_message(text, center):
     hue = (pygame.time.get_ticks() * 0.08) % 360
@@ -798,6 +1035,7 @@ def draw_rainbow_message(text, center):
     shadow = hud_font.render(text, True, (20, 20, 30))
     screen.blit(shadow, (rect.x + 3, rect.y + 3))
     screen.blit(image, rect)
+
 
 def draw_game_over():
     shade = pygame.Surface((WIDTH, HEIGHT))
@@ -822,7 +1060,7 @@ def reset_game():
     global ball_x, ball_y, ball_vx, ball_vy
     global sender, sender_look, receiver, has_package, deliveries
     global score, delivery_streak, new_high_score
-    global time_left, game_over, cars, car_timers, boost_timer, hit_cooldown, boost_trail_timer
+    global time_left, game_over, cars, car_timers, boost_timer, hit_cooldown, boost_trail_timer, shake_timer
     global ball_milestone_unlocked, background_milestone_unlocked
     ball_x = START_X
     ball_y = START_Y
