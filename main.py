@@ -2,6 +2,7 @@ import asyncio
 import sys
 import pygame
 import random
+import math
 import json
 import importlib
 from pathlib import Path
@@ -527,9 +528,9 @@ city_surface, walls, person_spots = build_city()
 
 BALL_RADIUS = 12
 ACCEL = 1500
-MAX_SPEED = 500
-DRAG = 0.5
-BOUNCE = 2
+MAX_SPEED = 400
+DRAG = 1
+BOUNCE = 0.9
 BOUNCE_SOUND_MIN_SPEED = 300
 bounce_sound_pending = False
 bounce_sound_volume = 0
@@ -542,9 +543,18 @@ ball_milestone_unlocked = False
 background_milestone_unlocked = False
 
 ball_image = pygame.image.load(str(ASSET_DIR / "images" / "ball.png")).convert_alpha()
-ball_image = pygame.transform.scale(ball_image, (BALL_RADIUS * 2 + 4, BALL_RADIUS * 2 + 4))
+ball_image = pygame.transform.scale(ball_image, (BALL_RADIUS * 2 + 2, BALL_RADIUS * 2 + 2))
 tint_color = (255, 19, 240)
 ball_image.fill(tint_color, special_flags=pygame.BLEND_RGBA_MULT)
+BALL_OUTLINE = pygame.mask.from_surface(ball_image).outline()
+target_arrow_image = pygame.image.load(
+    str(ASSET_DIR / "images" / "arrow.png")
+).convert_alpha()
+target_arrow_image = target_arrow_image.subsurface(
+    target_arrow_image.get_bounding_rect()
+).copy()
+target_arrow_image = pygame.transform.rotate(target_arrow_image, -90)
+target_arrow_image = pygame.transform.scale(target_arrow_image, (32, 36))
 
 START_X = 6 * BIG + BIG / 2
 START_Y = 3 * BIG + BIG / 2
@@ -662,6 +672,9 @@ def play_pending_bounce_sound():
     bounce_sound_pending = False
 
 
+PLAYER_HIGHLIGHT_BLINK_INTERVAL = 300
+
+
 def draw_ball():
     image = ball_image
 
@@ -676,28 +689,18 @@ def draw_ball():
     rect = image.get_rect(center=(int(ball_x), int(ball_y)))
     screen.blit(image, rect)
 
+    blink_phase = pygame.time.get_ticks() % (PLAYER_HIGHLIGHT_BLINK_INTERVAL * 2)
+    if blink_phase < PLAYER_HIGHLIGHT_BLINK_INTERVAL:
+        outline = [(rect.x + x, rect.y + y) for x, y in BALL_OUTLINE]
+        if len(outline) > 1:
+            pygame.draw.lines(screen, (255, 245, 120), True, outline, 3)
+
 
 PERSON_TILES = [108, 120, 121]
-PERSON_OUTLINES = {
-    tile_id: pygame.mask.from_surface(tiles[tile_id]).outline()
-    for tile_id in PERSON_TILES
-}
-CHARACTER_BLINK_INTERVAL = 300
 
 
 def draw_character(tile_id, rect):
     screen.blit(get_character_image(tile_id), rect)
-
-    blink_phase = pygame.time.get_ticks() % (CHARACTER_BLINK_INTERVAL * 2)
-    if blink_phase >= CHARACTER_BLINK_INTERVAL:
-        return
-
-    outline = [
-        (rect.x + x, rect.y + y)
-        for x, y in PERSON_OUTLINES[tile_id]
-    ]
-    if len(outline) > 1:
-        pygame.draw.lines(screen, (255, 245, 120), True, outline, 4)
 
 
 PEDESTRIAN_COUNT = 1
@@ -1316,6 +1319,15 @@ def draw_people():
         draw_box(sender.centerx, sender.top - 4)
 
 
+def draw_target_arrow():
+    target = receiver if has_package else sender
+    hover_offset = round(math.sin(pygame.time.get_ticks() / 250) * 3)
+    rect = target_arrow_image.get_rect(
+        midbottom=(target.centerx, target.top - 4 - hover_offset)
+    )
+    screen.blit(target_arrow_image, rect)
+
+
 CAR_MIN_SPEED = 180
 CAR_MAX_SPEED = 280
 MIN_NEAR_MISS_SPEED = 300
@@ -1587,7 +1599,7 @@ def draw_start_screen():
 
     draw_text("DELIVERY BALL", big_font, (WIDTH // 2, HEIGHT // 2 - 120))
     draw_text("60 SECONDS TO DELIVER PACKAGES", hud_font, (WIDTH // 2, HEIGHT // 2 - 30))
-    draw_text("WASD OR ARROW KEYSTO MOVE", hud_font, (WIDTH // 2, HEIGHT // 2 + 15))
+    draw_text("WASD OR ARROW KEYS TO MOVE", hud_font, (WIDTH // 2, HEIGHT // 2 + 15))
 
     mouse_over = PLAY_AGAIN_BUTTON.collidepoint(pygame.mouse.get_pos())
     color = (255, 170, 60) if mouse_over else (230, 120, 40)
@@ -1665,6 +1677,8 @@ async def main():
 
         draw_pedestrians()
         draw_people()
+        if started and not game_over:
+            draw_target_arrow()
         draw_ball()
         if has_package:
             draw_box(int(ball_x), int(ball_y) - 20)
