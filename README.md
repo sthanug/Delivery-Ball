@@ -28,7 +28,7 @@ AI was used mostly to debug code, as well as partly to write it.
 
 [@sthanug](https://github.com/sthanug)
 [@sparshvshah9-dot](https://github.com/sparshvshah9-dot)
-[@visakansathyanarayanan-maker](https://github.com/@visakansathyanarayanan-maker)
+[@visakansathyanarayanan-maker](https://github.com/visakansathyanarayanan-maker)
 
 ## License
 
