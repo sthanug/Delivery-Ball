@@ -16,9 +16,9 @@ WASD or Arrow keys to move.
 
 ## Credits
 
-- Tiny City — Kenney (CC0 1.0): https://kenney.nl/assets/tiny-city
-- Arcade Classic — Pizzadude
-- Music and sound effects — Attribution not required by original sources.
+- Tiny City - Kenney (CC0 1.0): https://kenney.nl/assets/tiny-city
+- Arcade Classic - Pizzadude
+- Music and sound effects - Attribution not required by original sources.
 
 ## AI Disclosure
 
